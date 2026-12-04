@@ -1,0 +1,39 @@
+name: Build VST3
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-14
+            name: macOS-Universal
+            config: -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
+          - os: windows-latest
+            name: Windows-x64
+            config: -A x64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DSCRAPYARD_COPY_AFTER_BUILD=OFF ${{ matrix.config }}
+
+      - name: Build
+        run: cmake --build build --config Release --parallel
+
+      - name: DSP test
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Ad-hoc sign (macOS)
+        if: runner.os == 'macOS'
+        run: codesign --force --deep -s - build/Scrapyard_artefacts/Release/VST3/Scrapyard.vst3
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Scrapyard-VST3-${{ matrix.name }}
+          path: build/Scrapyard_artefacts/Release/VST3/Scrapyard.vst3
